@@ -3,7 +3,7 @@
 -- J restrains a nearby NPC, U grabs them, F/B seats them, K releases restraint.
 -- Menu requests are queued so native calls only run from vise.on_tick.
 
-local BUILD_ID = "0.3.0"
+local BUILD_ID = "0.3.1"
 local status_text = "Get close to an NPC, face them, then press J."
 local restrained_ped: string? = nil
 local grabbed_active = false
@@ -275,6 +275,7 @@ local function escort()
     if not is_valid_npc(target) then
         restrained_ped = nil
         grabbed_active = false
+        seated_active = false
         toast("No valid restrained NPC selected.")
         return
     end
@@ -534,7 +535,9 @@ vise.on_unload(function()
         if grabbed_active then
             pcall(vise.native.call, "ENTITY::DETACH_ENTITY", "h,b,b->", restrained_ped, false, true)
         end
-        pcall(vise.native.call, "TASK::CLEAR_PED_TASKS", "h,b->", restrained_ped, true)
+        if not seated_active then
+            pcall(vise.native.call, "TASK::CLEAR_PED_TASKS", "h,b->", restrained_ped, true)
+        end
         pcall(vise.native.call, "PED::SET_ENABLE_HANDCUFFS", "h,b,b->", restrained_ped, false, false)
         diagnostic("lifecycle", "attempted to release NPC on unload")
     end
