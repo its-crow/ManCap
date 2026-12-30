@@ -4,8 +4,8 @@
 -- Keyboard controls remain available for fallback and debugging.
 -- Menu requests are queued so native calls only run from vise.on_tick.
 
-local BUILD_ID = "0.4.0"
-local status_text = "Get close to an NPC, face them, then press J."
+local BUILD_ID = "0.4.1"
+local status_text = "Aim near an NPC, press LT, then choose Grab or Throw."
 local restrained_ped: string? = nil
 local grabbed_active = false
 local seated_active = false
@@ -295,9 +295,11 @@ local function restrain(cuff_now: boolean)
         return
     end
 
+    local in_vehicle_ok, in_vehicle = pcall(vise.native.call, "PED::IS_PED_IN_ANY_VEHICLE", "h,b->b", target, false)
+    local already_seated = in_vehicle_ok and in_vehicle == true
     local hands_ok = true
     local hands_error = nil
-    if not cuff_now then
+    if not cuff_now and not already_seated then
         hands_ok, hands_error = pcall(
             vise.native.call,
             "TASK::TASK_HANDS_UP",
@@ -313,8 +315,6 @@ local function restrain(cuff_now: boolean)
         end
     end
 
-    local in_vehicle_ok, in_vehicle = pcall(vise.native.call, "PED::IS_PED_IN_ANY_VEHICLE", "h,b->b", target, false)
-    local already_seated = in_vehicle_ok and in_vehicle == true
     if cuff_now then
         local cuff_ok, cuff_error = pcall(vise.native.call, "PED::SET_ENABLE_HANDCUFFS", "h,b,b->", target, true, true)
         if not cuff_ok then
@@ -381,6 +381,19 @@ local function escort()
         toast("Could not read the player ped. See the VISE log.")
         return
     end
+
+    local in_vehicle_ok, in_vehicle = pcall(vise.native.call, "PED::IS_PED_IN_ANY_VEHICLE", "h,b->b", target :: string, false)
+    if in_vehicle_ok and in_vehicle == true then
+        local vehicle_ok, vehicle = pcall(vise.native.call, "PED::GET_VEHICLE_PED_IS_IN", "h,b->h", target :: string, false)
+        if vehicle_ok and vise.native.handle_valid(vehicle) then
+            local exit_ok, exit_error = pcall(vise.native.call, "TASK::TASK_LEAVE_VEHICLE", "h,h,i32->", target :: string, vehicle, 0)
+            if not exit_ok then diagnostic("escort_error", "TASK_LEAVE_VEHICLE failed: " .. tostring(exit_error)) end
+        end
+        seated_active = true
+        toast("NPC is getting out. Once they are beside the car, choose Grab arm again.")
+        return
+    end
+    seated_active = false
 
     local attach_ok, attach_error = pcall(
         vise.native.call,
@@ -766,7 +779,7 @@ end
 
 local function handle_pad_context()
     if not fallback_context_menu_open then return end
-    if pad_just_pressed("B") and menu_mode ~= "root" then
+    if pad_just_pressed("B") and menu_mode ~= "root" and menu_mode ~= "car" then
         open_menu(if menu_mode == "car" then "held" elseif menu_mode == "held" then "root" else "root")
         return
     end
@@ -780,7 +793,7 @@ local function handle_pad_context()
         if pad_just_pressed("A") then execute_context_choice(1)
         elseif pad_just_pressed("X") then execute_context_choice(2)
         elseif pad_just_pressed("Y") then execute_context_choice(3)
-        elseif pad_just_pressed("B") then execute_context_choice(4) end
+        elseif pad_just_pressed("DPAD_RIGHT") then execute_context_choice(4) end
     end
 end
 
