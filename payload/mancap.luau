@@ -126,7 +126,6 @@ local function target_from_interaction(player: string): string?
     end
     diagnostic("target", "selected facing/interaction NPC")
     return target
-    return nil
 end
 
 local function target_from_free_aim(player: string): string?
@@ -156,7 +155,6 @@ local function target_from_free_aim(player: string): string?
     end
     diagnostic("target", "selected free-aim NPC")
     return target
-    return nil
 end
 
 local function target_from_nearby(player: string): string?
