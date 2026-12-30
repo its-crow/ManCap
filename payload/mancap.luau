@@ -3,7 +3,7 @@
 -- LT + face button chords control grab, cuffs and throws; d-pad selects car doors.
 -- Keyboard controls remain available for fallback and debugging.
 
-local BUILD_ID = "0.5.0"
+local BUILD_ID = "0.5.1"
 local status_text = "Hold LT: A grab, X cuffs, Y low throw, B high throw."
 local restrained_ped: string? = nil
 local grabbed_active = false
@@ -662,6 +662,16 @@ local function throw_npc(high: boolean)
     end
     local horizontal = if high then 13.0 else 6.0
     local vertical = if high then 11.0 else 1.8
+    local fall_ok, fall_result = pcall(
+        vise.native.call,
+        "TASK::TASK_FALL",
+        "h,i32,i32,i32->",
+        target :: string,
+        1800,
+        if high then 1 else 0,
+        0
+    )
+    if not fall_ok then diagnostic("throw_error", "TASK_FALL failed: " .. tostring(fall_result)) end
     local force_ok, force_result = pcall(
         vise.native.call,
         "ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS",
@@ -677,7 +687,10 @@ local function throw_npc(high: boolean)
         false
     )
     if not force_ok then diagnostic("throw_error", "APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS failed: " .. tostring(force_result)) end
-    diagnostic("throw_result", ("unsupported_ragdoll_call=skipped force_call=%s"):format(tostring(force_ok)))
+    local throw_summary = ("fall_task=%s force_call=%s high=%s impulse=(%.1f,%.1f,%.1f)"):format(
+        tostring(fall_ok), tostring(force_ok), tostring(high), fx * horizontal, fy * horizontal, vertical
+    )
+    diagnostic("throw_result", throw_summary)
     if restrained_ped == target then
         restrained_ped = nil
         grabbed_active = false
@@ -685,8 +698,10 @@ local function throw_npc(high: boolean)
         cuffed_active = false
     end
     diagnostic("action_result", ("throw high=%s force=%s"):format(tostring(high), tostring(force_ok)))
-    if not force_ok then
-        toast("Throw failed. Check the latest VISE log for native error details.")
+    if not force_ok and not fall_ok then
+        toast("Throw failed. Fall task and force both failed; check VISE log.")
+    elseif not force_ok then
+        toast("NPC fell, but launch force failed. Check VISE log.")
     else
         toast(if high then "Overhand launch!" else "Underhand toss!")
     end
