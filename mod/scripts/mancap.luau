@@ -3,6 +3,7 @@
 -- J restrains a nearby NPC, U grabs/escorts them at your side, K releases them.
 -- Menu requests are queued so native calls only run from vise.on_tick.
 
+local BUILD_ID = "0.2.2"
 local status_text = "Get close to an NPC, face them, then press J."
 local restrained_ped: string? = nil
 local grabbed_active = false
@@ -116,11 +117,15 @@ local function target_from_interaction(player: string): string?
         return nil
     end
     local target = handle_from_buffer(out_handle)
-    if is_valid_npc(target) and target_is_near(player, target :: string, "interaction") then
-        diagnostic("target", "selected facing/interaction NPC")
-        return target
+    if not is_valid_npc(target) then
+        diagnostic("target", "interaction target was not a non-player pedestrian")
+        return nil
     end
-    diagnostic("target", "interaction target was not a non-player pedestrian")
+    if not target_is_near(player, target :: string, "interaction") then
+        return nil
+    end
+    diagnostic("target", "selected facing/interaction NPC")
+    return target
     return nil
 end
 
@@ -142,11 +147,15 @@ local function target_from_free_aim(player: string): string?
         return nil
     end
     local target = handle_from_buffer(out_handle)
-    if is_valid_npc(target) and target_is_near(player, target :: string, "free-aim") then
-        diagnostic("target", "selected free-aim NPC")
-        return target
+    if not is_valid_npc(target) then
+        diagnostic("target", "free-aim target was not a non-player pedestrian")
+        return nil
     end
-    diagnostic("target", "free-aim target was not a non-player pedestrian")
+    if not target_is_near(player, target :: string, "free-aim") then
+        return nil
+    end
+    diagnostic("target", "selected free-aim NPC")
+    return target
     return nil
 end
 
@@ -388,4 +397,4 @@ vise.on_unload(function()
     end
 end)
 
-diagnostic("lifecycle", "proximity restraint / physical escort prototype loaded")
+diagnostic("lifecycle", "build=" .. BUILD_ID .. " proximity restraint / physical escort prototype loaded")
