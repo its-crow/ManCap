@@ -1,20 +1,23 @@
 # ManCap
 
-ManCap is a standalone VISE Luau mod for GTA VI roleplay. Version 0.4.1 adds a controller-first NPC interaction flow.
+ManCap is a standalone VISE Luau mod for GTA VI roleplay. Version 0.5.0 replaces the controller menus with direct button chords and improves NPC targeting.
 
 ## Controller
 
-Press **LT** to open the context menu:
+Hold **LT** to put ManCap in control of the interaction. The game's Greet and Taunt context actions are disabled while LT is held.
 
-- **Grab**
-  - **Zip cuffs** detains the aimed or nearest NPC and applies the game's handcuff state.
-  - **Grab arm** detains and attaches the NPC at your side so you can walk them.
-  - While grabbed, LT opens **Zip cuffs**, **Let go**, or **Put in car**. If you grab someone who is still seated, ManCap asks them to exit; choose Grab arm again once they are out.
-  - **Put in car** opens door choices for the driver, front passenger, and rear seats. Unsupported seats and occupied seats are rejected.
-- **Throw**
-  - **Low throw (underhand)** gives a short, low forward toss.
-  - **High throw (overhand)** gives a much taller, farther ragdoll launch.
-  - Both use the game's ragdoll physics. The NPC is released from ManCap state after the throw so they can be targeted again.
+| Chord | Action |
+| --- | --- |
+| LT + A | Grab arm; if already grabbed, let go |
+| LT + X | Zip-cuff the aimed or nearest NPC |
+| LT + Y | Low underhand throw |
+| LT + B | High overhand throw |
+| LT + D-pad Up | Driver seat |
+| LT + D-pad Right | Front passenger seat |
+| LT + D-pad Left | Rear left seat |
+| LT + D-pad Down | Rear right seat |
+
+Throwing uses GTA's ragdoll response with distinct low and high forward impulses. Face the NPC to target them; a close NPC can also be selected without aiming. The nearby-ped scan includes stationary and hostile peds, which the previous closest-ped query could miss.
 
 ## Keyboard controls
 
@@ -25,7 +28,7 @@ Press **LT** to open the context menu:
 | U | Grab and escort |
 | F | Place in front passenger seat |
 | B | Place in a supported rear seat |
-| K | Remove restraint; seated NPC remains in the vehicle |
+| K | Remove restraint; a seated NPC remains in the vehicle |
 
 ## Runtime and install
 
