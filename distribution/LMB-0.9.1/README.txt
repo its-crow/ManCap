@@ -6,6 +6,7 @@ ManCap — LMB 0.9.1 package (Americas Launcher)
 4. Click Check setup. The installer checks for VISE beside that exact runner.
 5. Click Install / Update ManCap, then launch the same runner.
 6. In game, aim at a pedestrian and press J to restrain, U to escort, and K to release.
+7. After the test, if anything fails, send the `ManCap:` lines from `vise.log` beside the selected `larp.exe`, plus what you pressed and what happened.
 
 Uninstall: run ManCap-Installer.exe, select the same larp.exe, and click Uninstall ManCap.
 
