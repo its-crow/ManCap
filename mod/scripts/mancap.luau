@@ -1,19 +1,15 @@
 --!strict
 -- ManCap: restraint and physical escort prototype for VISE.
--- LT opens a contextual Grab / Throw menu; held NPCs get their own action menu.
+-- LT + face button chords control grab, cuffs and throws; d-pad selects car doors.
 -- Keyboard controls remain available for fallback and debugging.
--- Menu requests are queued so native calls only run from vise.on_tick.
 
-local BUILD_ID = "0.4.1"
-local status_text = "Aim near an NPC, press LT, then choose Grab or Throw."
+local BUILD_ID = "0.5.0"
+local status_text = "Hold LT: A grab, X cuffs, Y low throw, B high throw."
 local restrained_ped: string? = nil
 local grabbed_active = false
 local seated_active = false
 local cuffed_active = false
-local interaction_group_id: number? = nil
-local fallback_context_menu_open = false
 local previous_lt_down = false
-local menu_mode = "root"
 local pending_action: string? = nil
 local ESCORT_OFFSET_X = 0.65
 local ESCORT_OFFSET_Y = 0.0
@@ -209,61 +205,109 @@ local function target_from_vehicle_occupant(player: string): string?
 end
 
 local function target_from_nearby(player: string): string?
-    local ok_pos, x_or_error, y, z = pcall(vise.native.call, "ENTITY::GET_ENTITY_COORDS", "h,b->v3", player, true)
-    if not ok_pos then
-        diagnostic("target_error", "player position failed: " .. tostring(x_or_error))
-        return nil
-    end
-
-    local out_handle = buffer.create(16)
-    local ok, found_or_error = pcall(
+    -- GTA VI nearby-ped array finds peds the old closest-ped query skips.
+    local out_array = buffer.create(16)
+    local call_ok, call_error = pcall(
         vise.native.call,
-        "PED::GET_CLOSEST_PED",
-        "v3,f32,b,b,buf,b,b,b,b->b",
-        x_or_error,
-        y,
-        z,
-        TARGET_RADIUS,
-        true,
-        true,
-        out_handle,
-        false,
-        false,
-        false,
-        false
+        "PED::GET_PED_NEARBY_PEDS",
+        "h,buf,i32->",
+        player,
+        out_array,
+        0
     )
-    if not ok then
-        diagnostic("target_error", "nearby-ped native failed: " .. tostring(found_or_error))
-        return nil
-    end
-    if not found_or_error then
-        diagnostic("target", "no pedestrian within 8m")
+    if not call_ok then
+        diagnostic("target_error", "GET_PED_NEARBY_PEDS failed: " .. tostring(call_error))
         return nil
     end
 
-    local target = handle_from_buffer(out_handle)
-    if is_valid_npc(target) and target_is_near(player, target :: string, "nearby") then
-        diagnostic("target", "selected nearest NPC within 8m")
-        return target
+    local low = buffer.readu32(out_array, 0)
+    local high = buffer.readu32(out_array, 4)
+    local array_address = low + high * 4294967296
+    if array_address < 65536 then
+        diagnostic("target", "nearby-ped array pointer was empty")
+        return nil
     end
-    diagnostic("target", "nearest pedestrian was not a valid non-player NPC")
+    local header_ok, header = pcall(function() return vise.memory.read(array_address, 0x28) end)
+    if not header_ok or header == nil then
+        diagnostic("target_error", "nearby-ped array header was unreadable")
+        return nil
+    end
+    local count = buffer.readu32(header, 0x10)
+    if count > 64 then
+        diagnostic("target_error", "nearby-ped array count was invalid: " .. tostring(count))
+        return nil
+    end
+    if count == 0 then
+        diagnostic("target", "nearby-ped array was empty")
+        return nil
+    end
+    local entries_ok, entries = pcall(function() return vise.memory.read(array_address, 0x28 + count * 16) end)
+    if not entries_ok or entries == nil then
+        diagnostic("target_error", "nearby-ped entries were unreadable")
+        return nil
+    end
+
+    local camera_ok, cx, cy, cz = pcall(vise.native.call, "CAM::GET_GAMEPLAY_CAM_COORD", "->v3")
+    local rotation_ok, pitch, unused_yaw, heading = pcall(vise.native.call, "CAM::GET_GAMEPLAY_CAM_ROT", "i32->v3", 2)
+    local dir_x, dir_y, dir_z = 0.0, 1.0, 0.0
+    if rotation_ok and type(pitch) == "number" and type(heading) == "number" then
+        local pitch_rad = math.rad(pitch)
+        local heading_rad = math.rad(heading)
+        local flat = math.abs(math.cos(pitch_rad))
+        dir_x = -math.sin(heading_rad) * flat
+        dir_y = math.cos(heading_rad) * flat
+        dir_z = math.sin(pitch_rad)
+    end
+
+    local nearest: string? = nil
+    local nearest_distance = 2.5
+    local aimed: string? = nil
+    local best_side_distance = 1.35
+    local px_ok, px, py, pz = pcall(vise.native.call, "ENTITY::GET_ENTITY_COORDS", "h,b->v3", player, true)
+    for index = 0, count - 1 do
+        local candidate = buffer.readstring(entries, 0x28 + index * 16, 16)
+        if is_valid_npc(candidate) then
+            local pos_ok, x, y, z = pcall(vise.native.call, "ENTITY::GET_ENTITY_COORDS", "h,b->v3", candidate :: string, true)
+            if pos_ok and px_ok then
+                local ddx, ddy, ddz = x - px, y - py, z - pz
+                local distance = math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz)
+                if distance <= nearest_distance then
+                    nearest = candidate
+                    nearest_distance = distance
+                end
+                if camera_ok and type(cx) == "number" and type(cy) == "number" and type(cz) == "number" then
+                    local dx, dy, dz = x - cx, y - cy, z - cz
+                    local along = dx * dir_x + dy * dir_y + dz * dir_z
+                    if along > 0.0 and along <= TARGET_RADIUS then
+                        local sx, sy, sz = dx - dir_x * along, dy - dir_y * along, dz - dir_z * along
+                        local side = math.sqrt(sx * sx + sy * sy + sz * sz)
+                        if side <= best_side_distance then
+                            aimed = candidate
+                            best_side_distance = side
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if aimed ~= nil then
+        diagnostic("target", ("camera-aim selected NPC; offset=%.2fm"):format(best_side_distance))
+        return aimed
+    end
+    if nearest ~= nil then
+        diagnostic("target", ("selected nearest NPC at %.2fm"):format(nearest_distance))
+        return nearest
+    end
+    diagnostic("target", "no valid NPC in nearby-ped array (" .. tostring(count) .. " entries)")
     return nil
 end
 
 local function select_target(player: string): string?
-    local interaction = target_from_interaction(player)
-    if interaction ~= nil then
-        return interaction
-    end
     local aimed = target_from_free_aim(player)
-    if aimed ~= nil then
-        return aimed
-    end
-    local seated = target_from_vehicle_occupant(player)
-    if seated ~= nil then
-        return seated
-    end
-    return target_from_nearby(player)
+    if aimed ~= nil then return aimed end
+    local focused = target_from_nearby(player)
+    if focused ~= nil then return focused end
+    return target_from_vehicle_occupant(player)
 end
 
 local function restrain(cuff_now: boolean)
@@ -280,7 +324,7 @@ local function restrain(cuff_now: boolean)
     end
     local target = select_target(player)
     if target == nil then
-        toast("No NPC found. Get within 8 m of a pedestrian, then press J; aiming is optional.")
+        toast("No NPC selected. Face one within reach, then try LT + A again.")
         return
     end
 
@@ -604,7 +648,7 @@ local function throw_npc(high: boolean)
         target = if player ~= nil then select_target(player :: string) else nil
     end
     if not is_valid_npc(target) then
-        toast("Aim at an NPC nearby, then press LT and choose Throw.")
+        toast("Aim at or stand near an NPC, then use LT + Y (low) or LT + B (high).")
         return
     end
     if grabbed_active then pcall(vise.native.call, "ENTITY::DETACH_ENTITY", "h,b,b->", target :: string, false, true) end
@@ -616,33 +660,53 @@ local function throw_npc(high: boolean)
         local ok, x, y = pcall(vise.native.call, "ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", player :: string)
         if ok and type(x) == "number" and type(y) == "number" then fx, fy = x, y end
     end
-    pcall(vise.native.call, "PED::SET_PED_TO_RAGDOLL", "h,i32,i32,i32,b,b,b->b", target :: string, 1800, 2600, 0, false, false, false)
-    -- Ragdoll supplies the body's throw motion; the impulse selects low or high arc.
+    local rag_ok, rag_result = pcall(
+        vise.native.call,
+        "PED::SET_PED_TO_RAGDOLL",
+        "h,i32,i32,i32,b,b,b->b",
+        target :: string,
+        1800,
+        2600,
+        0,
+        false,
+        false,
+        false
+    )
     local horizontal = if high then 13.0 else 6.0
     local vertical = if high then 11.0 else 1.8
-    local ok, err = pcall(
-        vise.native.call, "ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS",
+    local force_ok, force_result = pcall(
+        vise.native.call,
+        "ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS",
         "h,i32,f32,f32,f32,i32,b,b,b->",
-        target :: string, 1, fx * horizontal, fy * horizontal, vertical, 0, false, true, false
+        target :: string,
+        1,
+        fx * horizontal,
+        fy * horizontal,
+        vertical,
+        0,
+        false,
+        true,
+        false
     )
-    if not ok then diagnostic("throw_error", "force native failed: " .. tostring(err)) end
+    if not rag_ok then diagnostic("throw_error", "SET_PED_TO_RAGDOLL failed: " .. tostring(rag_result)) end
+    if not force_ok then diagnostic("throw_error", "APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS failed: " .. tostring(force_result)) end
+    diagnostic("throw_result", ("ragdoll_call=%s ragdoll_started=%s force_call=%s"):format(tostring(rag_ok), tostring(rag_result), tostring(force_ok)))
     if restrained_ped == target then
         restrained_ped = nil
         grabbed_active = false
         seated_active = false
         cuffed_active = false
     end
-    diagnostic("action_result", ("throw high=%s force=%s"):format(tostring(high), tostring(ok)))
-    toast(if high then "Overhand launch!" else "Underhand toss!")
+    diagnostic("action_result", ("throw high=%s force=%s"):format(tostring(high), tostring(force_ok)))
+    if not rag_ok or not force_ok then
+        toast("Throw failed. Check the latest VISE log for native error details.")
+    else
+        toast(if high then "Overhand launch!" else "Underhand toss!")
+    end
 end
 
 local function release()
     diagnostic("action", "release requested")
-    if interaction_group_id ~= nil then
-        pcall(vise.gameui.group_close, interaction_group_id)
-        interaction_group_id = nil
-    end
-    fallback_context_menu_open = false
     local target = restrained_ped
     if not is_valid_npc(target) then
         restrained_ped = nil
@@ -704,96 +768,44 @@ local function pad_axis(axis: string): number
 end
 
 
-local function close_interaction_menu()
-    if interaction_group_id ~= nil then pcall(vise.gameui.group_close, interaction_group_id) interaction_group_id = nil end
-    fallback_context_menu_open = false
-end
-
-local function open_menu(mode: string)
-    close_interaction_menu()
-    menu_mode = mode
-    local title = "NPC CONTROL"
-    local choices: { string }
-    if mode == "root" then choices = { "Grab", "Throw" }
-    elseif mode == "grab" then title = "GRAB NPC" choices = { "Zip cuffs", "Grab arm" }
-    elseif mode == "throw" then title = "THROW NPC" choices = { "Low throw (underhand)", "High throw (overhand)" }
-    elseif mode == "held" then title = "GRABBED NPC" choices = { "Zip cuffs", "Let go", "Put in car" }
-    else title = "PUT IN CAR" choices = { "Driver door", "Front passenger door", "Rear left door", "Rear right door" } end
-    local ok, id = pcall(vise.gameui.group, title, choices)
-    if ok and type(id) == "number" and id > 0 then
-        interaction_group_id = id
-        fallback_context_menu_open = false
-        diagnostic("controller", "opened " .. mode .. " menu")
-    else
-        fallback_context_menu_open = true
-        diagnostic("controller", "native menu unavailable: " .. tostring(id))
-        if mode == "root" then toast("NPC: A Grab, X Throw.")
-        elseif mode == "grab" then toast("Grab: A Zip cuffs, X Grab arm, B Back.")
-        elseif mode == "throw" then toast("Throw: A Low underhand, X High overhand, B Back.")
-        elseif mode == "held" then toast("Grabbed NPC: A Zip cuffs, X Let go, Y Put in car.")
-        else toast("Car doors: A Driver, X Front, Y Rear left, B Rear right.") end
+local function disable_vanilla_context_controls()
+    -- GTA VI context-action hashes for LT, greet and taunt.
+    for _, control in ipairs({ 0xC13A6564, 0x5181713D, 0xE3BF959B }) do
+        pcall(vise.native.call, "PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, control, true)
     end
 end
 
-local function execute_context_choice(choice: number)
-    fallback_context_menu_open = false
-    if menu_mode == "root" then
-        if choice == 1 then open_menu("grab") elseif choice == 2 then open_menu("throw") end
-    elseif menu_mode == "grab" then
-        if choice == 1 then restrain(true)
-        elseif choice == 2 then
-            if not is_valid_npc(restrained_ped) then restrain(false) end
+local function handle_controller_combo()
+    local lt_down = pad_axis("LT") >= 0.55
+    if lt_down and not previous_lt_down then
+        toast("LT + A grab/release | X cuffs | Y low throw | B high throw | D-pad chooses car door.")
+    end
+    previous_lt_down = lt_down
+    if not lt_down then return end
+    disable_vanilla_context_controls()
+    if pad_just_pressed("A") then
+        if grabbed_active then
+            let_go()
+        elseif is_valid_npc(restrained_ped) then
+            escort()
+        else
+            restrain(false)
             if is_valid_npc(restrained_ped) then escort() end
         end
-    elseif menu_mode == "throw" then
-        if choice == 1 then throw_npc(false) elseif choice == 2 then throw_npc(true) end
-    elseif menu_mode == "held" then
-        if choice == 1 then zip_cuff() elseif choice == 2 then let_go() elseif choice == 3 then open_menu("car") end
-    elseif menu_mode == "car" then
-        if choice == 1 then seat_in_vehicle("driver")
-        elseif choice == 2 then seat_in_vehicle("front")
-        elseif choice == 3 then seat_in_vehicle("rear_left")
-        elseif choice == 4 then seat_in_vehicle("rear_right") end
-    end
-end
-
-local function open_detained_menu()
-    open_menu(if grabbed_active then "held" else "root")
-end
-
-local function poll_detained_menu()
-    local id = interaction_group_id
-    if id == nil then return end
-    local ok, choice = pcall(vise.gameui.group_poll, id)
-    if not ok then
-        diagnostic("controller_error", "group_poll failed: " .. tostring(choice))
-        close_interaction_menu()
-        fallback_context_menu_open = true
-        return
-    end
-    if type(choice) == "number" and choice > 0 then
-        close_interaction_menu()
-        execute_context_choice(choice)
-    end
-end
-
-local function handle_pad_context()
-    if not fallback_context_menu_open then return end
-    if pad_just_pressed("B") and menu_mode ~= "root" and menu_mode ~= "car" then
-        open_menu(if menu_mode == "car" then "held" elseif menu_mode == "held" then "root" else "root")
-        return
-    end
-    if menu_mode == "root" or menu_mode == "grab" or menu_mode == "throw" then
-        if pad_just_pressed("A") then execute_context_choice(1) elseif pad_just_pressed("X") then execute_context_choice(2) end
-    elseif menu_mode == "held" then
-        if pad_just_pressed("A") then execute_context_choice(1)
-        elseif pad_just_pressed("X") then execute_context_choice(2)
-        elseif pad_just_pressed("Y") then execute_context_choice(3) end
-    elseif menu_mode == "car" then
-        if pad_just_pressed("A") then execute_context_choice(1)
-        elseif pad_just_pressed("X") then execute_context_choice(2)
-        elseif pad_just_pressed("Y") then execute_context_choice(3)
-        elseif pad_just_pressed("DPAD_RIGHT") then execute_context_choice(4) end
+    elseif pad_just_pressed("X") then
+        if is_valid_npc(restrained_ped) then zip_cuff() else restrain(true) end
+    elseif pad_just_pressed("Y") then
+        throw_npc(false)
+    elseif pad_just_pressed("B") then
+        throw_npc(true)
+    elseif pad_just_pressed("DPAD_UP") then
+        seat_in_vehicle("driver")
+    elseif pad_just_pressed("DPAD_RIGHT") then
+        seat_in_vehicle("front")
+    elseif pad_just_pressed("DPAD_LEFT") then
+        seat_in_vehicle("rear_left")
+    elseif pad_just_pressed("DPAD_DOWN") then
+        seat_in_vehicle("rear_right")
     end
 end
 
@@ -822,12 +834,7 @@ vise.on_tick(function()
         release()
     end
 
-    local lt_down = pad_axis("LT") >= 0.55
-    if lt_down and not previous_lt_down then open_detained_menu() end
-    previous_lt_down = lt_down
-
-    poll_detained_menu()
-    handle_pad_context()
+    handle_controller_combo()
 
     if vise.input.just_pressed("J") then
         restrain(true)
@@ -847,6 +854,8 @@ end)
 vise.ui.on_menu(function()
     vise.ui.window("ManCap — NPC Control", function()
         vise.ui.text(status_text)
+        vise.ui.text("Controller: LT+A grab/release, LT+X cuffs, LT+Y low throw, LT+B high throw.")
+        vise.ui.text("With a grabbed NPC, LT+D-pad selects the driver, front, or rear door.")
         vise.ui.separator()
         if vise.ui.button("Detain nearby NPC (J)") then
             queue_action("restrain")
@@ -883,9 +892,6 @@ end)
 
 vise.on_unload(function()
     diagnostic("lifecycle", "script unloading")
-    if interaction_group_id ~= nil then
-        pcall(vise.gameui.group_close, interaction_group_id)
-    end
     if restrained_ped ~= nil and is_valid_npc(restrained_ped) then
         if grabbed_active then
             pcall(vise.native.call, "ENTITY::DETACH_ENTITY", "h,b,b->", restrained_ped, false, true)
@@ -898,4 +904,4 @@ vise.on_unload(function()
     end
 end)
 
-diagnostic("lifecycle", "build=" .. BUILD_ID .. " LT Grab/Throw submenus, zip cuffs, escort, throws, and vehicle seating loaded")
+diagnostic("lifecycle", "build=" .. BUILD_ID .. " direct LT combos, nearby-ped targeting, zip cuffs, throws, and vehicle seating loaded")
