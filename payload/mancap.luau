@@ -286,13 +286,13 @@ local function escort()
     local attach_ok, attach_error = pcall(
         vise.native.call,
         "ENTITY::ATTACH_ENTITY_TO_ENTITY",
-        "h,h,i32,v3,v3,b,b,b,b,i32->",
+        "h,h,i32,v3,v3,b,b,b,b,i32,b->",
         target :: string,
         player,
         0,
         ESCORT_OFFSET_X, ESCORT_OFFSET_Y, 0.0,
         0.0, 0.0, 0.0,
-        false, true, false, true, 2
+        false, true, false, true, 2, false
     )
     if attach_ok then
         grabbed_active = true
