@@ -21,8 +21,8 @@ This is a VISE Luau script, not a native \`.asi\` plugin. It targets the same VI
 
 | Key | Action |
 | --- | --- |
-| J | Restrain the NPC currently aimed at |
-| U | Escort the restrained NPC |
+| J | Restrain a nearby NPC |
+| U | Grab and escort the restrained NPC at your side |
 | K | Release the restrained NPC |
 
 ## Development notes
