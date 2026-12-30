@@ -1,0 +1,12 @@
+ManCap — LMB 0.9.1 package (Americas Launcher)
+
+1. Extract this ZIP anywhere.
+2. Run ManCap-Installer.exe.
+3. Click Choose runner .exe and select the exact larp.exe Americas Launcher runs. In the 0.9.1 Moonshot layout it may be at the LMB install root rather than in bin.
+4. Click Check setup. The installer checks for VISE beside that exact runner.
+5. Click Install / Update ManCap, then launch the same runner.
+6. In game, aim at a pedestrian and press J to restrain, U to escort, and K to release.
+
+Uninstall: run ManCap-Installer.exe, select the same larp.exe, and click Uninstall ManCap.
+
+This package contains the ManCap installer and script only. It does not include VISE or game files.
