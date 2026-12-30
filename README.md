@@ -1,8 +1,8 @@
 # ManCap
 
-ManCap is a standalone VISE Luau mod for GTA VI roleplay. Version 0.5.0 replaces the controller menus with direct button chords and improves NPC targeting.
+ManCap is a standalone VISE Luau mod for GTA VI roleplay. The current mod payload is v0.5.0. Installer / updater v0.6.0 adds installed-version display, file integrity checks, and a verbose process report.
 
-## Controller
+## Controller (mod v0.5.0)
 
 Hold **LT** to put ManCap in control of the interaction. The game's Greet and Taunt context actions are disabled while LT is held.
 
@@ -17,7 +17,11 @@ Hold **LT** to put ManCap in control of the interaction. The game's Greet and Ta
 | LT + D-pad Left | Rear left seat |
 | LT + D-pad Down | Rear right seat |
 
-Throwing uses GTA's ragdoll response with distinct low and high forward impulses. Face the NPC to target them; a close NPC can also be selected without aiming. The nearby-ped scan includes stationary and hostile peds, which the previous closest-ped query could miss.
+## Installer / updater v0.6.0
+
+The installer shows its own version, the ManCap version embedded in its payload, and the installed ManCap version for the selected runner. Check setup, install, update, and uninstall actions write checkmarked or failed steps to the live report. The report can be copied or opened from the Tools row.
+
+The installer verifies the installed script's SHA-256 and embedded version after installing or updating. It refuses to overwrite an installed script that has been edited since the installer recorded it.
 
 ## Keyboard controls
 
@@ -30,10 +34,8 @@ Throwing uses GTA's ragdoll response with distinct low and high forward impulses
 | B | Place in a supported rear seat |
 | K | Remove restraint; a seated NPC remains in the vehicle |
 
-## Runtime and install
+## Runtime and build
 
 This is a VISE Luau script, not a native `.asi` plugin. Install the script as `scripts/mancap.luau` beside the VISE script directory used by your LMB 0.9.1 runner. The installer prompts for the exact `larp.exe` path.
 
-## Source and build
-
-The repository includes the readable script source, installer source, and [BUILDING.md](BUILDING.md) instructions. The installer embeds `payload/mancap.luau`; keep it synchronized with `mod/scripts/mancap.luau`.
+See [BUILDING.md](BUILDING.md) for Windows installer build instructions. The installer embeds `payload/mancap.luau`; keep it synchronized with `mod/scripts/mancap.luau`.
