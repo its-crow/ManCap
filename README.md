@@ -1,6 +1,6 @@
 # ManCap
 
-ManCap is a standalone VISE Luau mod for GTA VI roleplay. Version 0.4.0 adds a controller-first NPC interaction flow.
+ManCap is a standalone VISE Luau mod for GTA VI roleplay. Version 0.4.1 adds a controller-first NPC interaction flow.
 
 ## Controller
 
@@ -9,7 +9,7 @@ Press **LT** to open the context menu:
 - **Grab**
   - **Zip cuffs** detains the aimed or nearest NPC and applies the game's handcuff state.
   - **Grab arm** detains and attaches the NPC at your side so you can walk them.
-  - While grabbed, LT opens **Zip cuffs**, **Let go**, or **Put in car**.
+  - While grabbed, LT opens **Zip cuffs**, **Let go**, or **Put in car**. If you grab someone who is still seated, ManCap asks them to exit; choose Grab arm again once they are out.
   - **Put in car** opens door choices for the driver, front passenger, and rear seats. Unsupported seats and occupied seats are rejected.
 - **Throw**
   - **Low throw (underhand)** gives a short, low forward toss.
