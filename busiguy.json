@@ -1,0 +1,1 @@
+{"schema_version":1,"repository":"its-crow/ManCap","name":"ManCap","script":"payload/mancap.luau","filename":"mancap.luau","install_to":"scripts","runners":["lmb","larpcity","custom"],"clean_data":[]}
