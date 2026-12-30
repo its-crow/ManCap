@@ -7,11 +7,11 @@ ManCap is a standalone VISE Luau mod for GTA VI roleplay. The goal is to restrai
 The first playable slice is deliberately narrow:
 
 - Aim at a pedestrian and press **J** to restrain them.
-- Press **U** to have the restrained pedestrian follow you.
-- Press **K** to release the selected pedestrian.
-- The script uses VISE's verified GTA VI native catalog and fails closed if it cannot resolve a valid NPC target.
-
-Vehicle seating and zip-tie-specific visuals come after the basic target, restraint, follow, and release loop works in game.
+- Press **U** to grab and escort the restrained pedestrian at your side.
+- Press **F** to place them in the front passenger seat of a nearby car.
+- Press **B** to place them in an available rear seat.
+- Press **K** to remove the restraint. If they are seated, they stay in the vehicle.
+- The script uses VISE's GTA VI native catalog and checks the target and seat before acting.
 
 ## Runtime
 
@@ -23,7 +23,9 @@ This is a VISE Luau script, not a native \`.asi\` plugin. It targets the same VI
 | --- | --- |
 | J | Restrain a nearby NPC |
 | U | Grab and escort the restrained NPC at your side |
-| K | Release the restrained NPC |
+| F | Place them in a nearby car's front passenger seat |
+| B | Place them in an available rear seat |
+| K | Remove the restraint; a seated NPC stays in the vehicle |
 
 ## Development notes
 
