@@ -1,12 +1,15 @@
 --!strict
--- ManCap: first restraint / escort prototype for VISE.
--- J restrains the NPC under the reticle, U makes them follow, K releases them.
+-- ManCap: restraint and physical escort prototype for VISE.
+-- J restrains a nearby NPC, U grabs/escorts them at your side, K releases them.
 -- Menu requests are queued so native calls only run from vise.on_tick.
 
-local status_text = "Aim at an NPC, then press J to restrain."
+local status_text = "Get close to an NPC, face them, then press J."
 local restrained_ped: string? = nil
-local follow_active = false
+local grabbed_active = false
 local pending_action: string? = nil
+local ESCORT_OFFSET_X = 0.65
+local ESCORT_OFFSET_Y = 0.0
+local TARGET_RADIUS = 1.8
 
 local function diagnostic(event: string, detail: string)
     pcall(vise.log, ("ManCap: %s | %s"):format(event, detail))
@@ -21,7 +24,7 @@ local function toast(message: string)
     end
 end
 
-local function is_valid_entity(entity: string?): boolean
+local function is_valid_npc(entity: string?): boolean
     if entity == nil or not vise.native.handle_valid(entity) then
         return false
     end
@@ -49,55 +52,148 @@ local function is_valid_entity(entity: string?): boolean
     return not player_or_error
 end
 
-local function aimed_ped(): string?
-    if not vise.native.available() then
-        diagnostic("target_error", "VISE native interface unavailable")
-        return nil
+local function handle_from_buffer(out_handle: buffer): string?
+    local handle = buffer.readstring(out_handle, 0, 16)
+    if type(handle) == "string" and #handle == 16 and vise.native.handle_valid(handle) then
+        return handle
     end
+    return nil
+end
 
-    local player_ok, player_or_error = pcall(vise.native.call, "PLAYER::PLAYER_PED_ID", "->h")
-    if not player_ok then
-        diagnostic("target_error", "PLAYER_PED_ID failed: " .. tostring(player_or_error))
+local function player_ped(): string?
+    local ok, result = pcall(vise.native.call, "PLAYER::PLAYER_PED_ID", "->h")
+    if not ok then
+        diagnostic("player_error", "PLAYER_PED_ID failed: " .. tostring(result))
         return nil
     end
-    local player_ped = player_or_error
-    if not vise.native.handle_valid(player_ped) then
-        diagnostic("target_error", "PLAYER_PED_ID returned an invalid handle")
+    if not vise.native.handle_valid(result) then
+        diagnostic("player_error", "PLAYER_PED_ID returned an invalid handle")
         return nil
     end
+    return result
+end
 
-    -- GTA VI returns a 128-bit entity handle through this output pointer.
+local function target_from_interaction(): string?
     local out_handle = buffer.create(16)
-    local aim_ok, found_or_error = pcall(
+    local ok, found_or_error = pcall(
+        vise.native.call,
+        "PLAYER::GET_PLAYER_INTERACTION_TARGET_ENTITY",
+        "i32,buf,b,b->b",
+        0,
+        out_handle,
+        false,
+        false
+    )
+    if not ok then
+        diagnostic("target_error", "interaction-target native failed: " .. tostring(found_or_error))
+        return nil
+    end
+    if not found_or_error then
+        return nil
+    end
+    local target = handle_from_buffer(out_handle)
+    if is_valid_npc(target) then
+        diagnostic("target", "selected facing/interaction NPC")
+        return target
+    end
+    diagnostic("target", "interaction target was not a non-player pedestrian")
+    return nil
+end
+
+local function target_from_free_aim(): string?
+    local out_handle = buffer.create(16)
+    local ok, found_or_error = pcall(
         vise.native.call,
         "PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT",
         "i32,buf->b",
         0,
         out_handle
     )
-    if not aim_ok then
+    if not ok then
         diagnostic("target_error", "free-aim native failed: " .. tostring(found_or_error))
         return nil
     end
     if not found_or_error then
-        diagnostic("target", "no entity under free aim")
+        return nil
+    end
+    local target = handle_from_buffer(out_handle)
+    if is_valid_npc(target) then
+        diagnostic("target", "selected free-aim NPC")
+        return target
+    end
+    diagnostic("target", "free-aim target was not a non-player pedestrian")
+    return nil
+end
+
+local function target_from_nearby(player: string): string?
+    local ok_pos, x_or_error, y, z = pcall(vise.native.call, "ENTITY::GET_ENTITY_COORDS", "h,b->v3", player, true)
+    if not ok_pos then
+        diagnostic("target_error", "player position failed: " .. tostring(x_or_error))
         return nil
     end
 
-    local target = buffer.tostring(out_handle)
-    if #target ~= 16 or target == player_ped or not is_valid_entity(target) then
-        diagnostic("target", "aimed entity was not a valid non-player pedestrian")
+    local out_handle = buffer.create(16)
+    local ok, found_or_error = pcall(
+        vise.native.call,
+        "PED::GET_CLOSEST_PED",
+        "v3,f32,b,b,buf,b,b,b,b->b",
+        x_or_error,
+        y,
+        z,
+        TARGET_RADIUS,
+        true,
+        true,
+        out_handle,
+        false,
+        false,
+        false,
+        false
+    )
+    if not ok then
+        diagnostic("target_error", "nearby-ped native failed: " .. tostring(found_or_error))
         return nil
     end
-    diagnostic("target", "valid non-player pedestrian acquired")
-    return target
+    if not found_or_error then
+        diagnostic("target", "no pedestrian within 1.8m")
+        return nil
+    end
+
+    local target = handle_from_buffer(out_handle)
+    if is_valid_npc(target) then
+        diagnostic("target", "selected nearest NPC within 1.8m")
+        return target
+    end
+    diagnostic("target", "nearest pedestrian was not a valid non-player NPC")
+    return nil
+end
+
+local function select_target(player: string): string?
+    local interaction = target_from_interaction()
+    if interaction ~= nil then
+        return interaction
+    end
+    local aimed = target_from_free_aim()
+    if aimed ~= nil then
+        return aimed
+    end
+    return target_from_nearby(player)
 end
 
 local function restrain()
     diagnostic("action", "restrain requested")
-    local target = aimed_ped()
+    if restrained_ped ~= nil and is_valid_npc(restrained_ped) then
+        toast("You already have an NPC restrained. Press U to escort or K to release.")
+        return
+    end
+
+    local player = player_ped()
+    if player == nil then
+        toast("Could not read the player ped. See the VISE log.")
+        return
+    end
+    local target = select_target(player)
     if target == nil then
-        toast("Aim directly at a living NPC first.")
+        toast("Face an NPC and get within arm's reach, then press J.")
         return
     end
 
@@ -112,6 +208,20 @@ local function restrain()
         return
     end
 
+    local hands_ok, hands_error = pcall(
+        vise.native.call,
+        "TASK::TASK_HANDS_UP",
+        "h,i32,h,i32,i32->",
+        target,
+        4000,
+        player,
+        -1,
+        0
+    )
+    if not hands_ok then
+        diagnostic("restrain_error", "TASK_HANDS_UP failed: " .. tostring(hands_error))
+    end
+
     local cuff_ok, cuff_error = pcall(vise.native.call, "PED::SET_ENABLE_HANDCUFFS", "h,b,b->", target, true, true)
     if not cuff_ok then
         diagnostic("restrain_error", "SET_ENABLE_HANDCUFFS failed: " .. tostring(cuff_error))
@@ -120,70 +230,78 @@ local function restrain()
     end
 
     restrained_ped = target
-    follow_active = false
-    diagnostic("action_result", "restraint native completed")
-    toast("NPC restrained. Press U to escort or K to release.")
+    grabbed_active = false
+    diagnostic("action_result", ("restraint applied; hands_up_task=%s"):format(tostring(hands_ok)))
+    toast("NPC restrained. Press U to grab and escort, or K to release.")
 end
 
 local function escort()
-    diagnostic("action", "escort requested")
+    diagnostic("action", "grab/escort requested")
     local target = restrained_ped
-    if not is_valid_entity(target) then
+    if not is_valid_npc(target) then
         restrained_ped = nil
-        follow_active = false
+        grabbed_active = false
         toast("No valid restrained NPC selected.")
         return
     end
 
-    local player_ok, player_or_error = pcall(vise.native.call, "PLAYER::PLAYER_PED_ID", "->h")
-    if not player_ok or not vise.native.handle_valid(player_or_error) then
-        diagnostic("escort_error", "PLAYER_PED_ID failed or returned an invalid handle: " .. tostring(player_or_error))
+    local player = player_ped()
+    if player == nil then
         toast("Could not read the player ped. See the VISE log.")
         return
     end
 
-    local task_ok, task_error = pcall(
+    local attach_ok, attach_error = pcall(
         vise.native.call,
-        "TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY",
-        "h,h,v3,f32,i32,f32,b,b,b,b,b->",
+        "ENTITY::ATTACH_ENTITY_TO_ENTITY",
+        "h,h,i32,v3,v3,b,b,b,b,i32->",
         target :: string,
-        player_or_error,
-        0.0, -1.2, 0.0,
-        1.0, -1, 1.0,
-        false, false, false, false, false
+        player,
+        0,
+        ESCORT_OFFSET_X, ESCORT_OFFSET_Y, 0.0,
+        0.0, 0.0, 0.0,
+        false, true, false, true, 2
     )
-    if task_ok then
-        follow_active = true
-        diagnostic("action_result", "follow task submitted")
-        toast("NPC is following. Press K to release.")
+    if attach_ok then
+        grabbed_active = true
+        diagnostic("action_result", "restrained NPC attached at player's side for escort")
+        toast("NPC grabbed. Walk to move them; press K to release.")
     else
-        diagnostic("escort_error", "TASK_FOLLOW_TO_OFFSET_OF_ENTITY failed: " .. tostring(task_error))
-        toast("Escort failed. See the VISE log.")
+        diagnostic("escort_error", "ATTACH_ENTITY_TO_ENTITY failed: " .. tostring(attach_error))
+        toast("Could not grab NPC. See the VISE log.")
     end
 end
 
 local function release()
     diagnostic("action", "release requested")
     local target = restrained_ped
-    if not is_valid_entity(target) then
+    if not is_valid_npc(target) then
         restrained_ped = nil
-        follow_active = false
+        grabbed_active = false
         toast("No valid restrained NPC selected.")
         return
     end
 
-    local clear_ok, clear_error = pcall(vise.native.call, "TASK::CLEAR_PED_TASKS", "h,b,b->", target :: string, false, false)
+    local detach_ok = true
+    if grabbed_active then
+        local ok, err = pcall(vise.native.call, "ENTITY::DETACH_ENTITY", "h,b,b->", target :: string, false, true)
+        detach_ok = ok
+        if not ok then
+            diagnostic("release_error", "DETACH_ENTITY failed: " .. tostring(err))
+        end
+    end
+    local clear_ok, clear_error = pcall(vise.native.call, "TASK::CLEAR_PED_TASKS", "h,b->", target :: string, true)
     local cuff_ok, cuff_error = pcall(vise.native.call, "PED::SET_ENABLE_HANDCUFFS", "h,b,b->", target :: string, false, false)
     restrained_ped = nil
-    follow_active = false
-    diagnostic("action_result", ("release tasks=%s cuffs=%s"):format(tostring(clear_ok), tostring(cuff_ok)))
+    grabbed_active = false
+    diagnostic("action_result", ("release detach=%s tasks=%s cuffs=%s"):format(tostring(detach_ok), tostring(clear_ok), tostring(cuff_ok)))
     if not clear_ok then
         diagnostic("release_error", "CLEAR_PED_TASKS failed: " .. tostring(clear_error))
     end
     if not cuff_ok then
         diagnostic("release_error", "SET_ENABLE_HANDCUFFS failed: " .. tostring(cuff_error))
     end
-    if clear_ok and cuff_ok then
+    if detach_ok and clear_ok and cuff_ok then
         toast("NPC released.")
     else
         toast("Release partly failed. See the VISE log.")
@@ -216,28 +334,33 @@ vise.ui.on_menu(function()
     vise.ui.window("ManCap — NPC Control", function()
         vise.ui.text(status_text)
         vise.ui.separator()
-        if vise.ui.button("Restrain aimed NPC (J)") then
+        if vise.ui.button("Restrain nearby NPC (J)") then
             queue_action("restrain")
         end
-        if vise.ui.button("Escort restrained NPC (U)") then
+        if vise.ui.button("Grab / escort (U)") then
             queue_action("escort")
         end
         if vise.ui.button("Release NPC (K)") then
             queue_action("release")
         end
-        if follow_active then
-            vise.ui.text("Escort: active")
+        if grabbed_active then
+            vise.ui.text("Escort: NPC is attached at your side")
+        elseif restrained_ped ~= nil then
+            vise.ui.text("Restraint: applied")
         end
-    end, { x = 36, y = 100, w = 370, h = 170 })
+    end, { x = 36, y = 100, w = 390, h = 180 })
 end)
 
 vise.on_unload(function()
     diagnostic("lifecycle", "script unloading")
-    if restrained_ped ~= nil and is_valid_entity(restrained_ped) then
-        pcall(vise.native.call, "TASK::CLEAR_PED_TASKS", "h,b,b->", restrained_ped, false, false)
+    if restrained_ped ~= nil and is_valid_npc(restrained_ped) then
+        if grabbed_active then
+            pcall(vise.native.call, "ENTITY::DETACH_ENTITY", "h,b,b->", restrained_ped, false, true)
+        end
+        pcall(vise.native.call, "TASK::CLEAR_PED_TASKS", "h,b->", restrained_ped, true)
         pcall(vise.native.call, "PED::SET_ENABLE_HANDCUFFS", "h,b,b->", restrained_ped, false, false)
-        diagnostic("lifecycle", "attempted to clear escort and restraint on unload")
+        diagnostic("lifecycle", "attempted to release NPC on unload")
     end
 end)
 
-diagnostic("lifecycle", "restraint / escort prototype loaded")
+diagnostic("lifecycle", "proximity restraint / physical escort prototype loaded")
