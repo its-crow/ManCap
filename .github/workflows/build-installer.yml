@@ -1,4 +1,4 @@
-name: Build ManCap v0.4.0 release
+name: Build ManCap v0.4.1 release
 
 on:
   workflow_dispatch:
@@ -20,14 +20,14 @@ jobs:
       - name: Build versioned one-file installer
         run: >-
           pyinstaller --noconfirm --clean --onefile --windowed
-          --name ManCap-v0.4.0
+          --name ManCap-v0.4.1
           --add-data "payload/mancap.luau;payload"
           installer/ManCapInstaller.py
       - name: Prepare release README
         shell: pwsh
         run: |
           @'
-          ManCap v0.4.0 — LMB 0.9.1
+          ManCap v0.4.1 — LMB 0.9.1
 
           CONTROLLER
           Press LT for NPC CONTROL.
@@ -45,38 +45,38 @@ jobs:
           K removes restraint; a seated NPC stays in the car.
 
           INSTALL
-          1. Download ManCap-v0.4.0.exe and ManCap-v0.4.0-README.txt.
+          1. Download ManCap-v0.4.1.exe and ManCap-v0.4.1-README.txt.
           2. Run the installer and choose the exact larp.exe used by LMB 0.9.1.
           3. Click Check setup, then Install / Update ManCap.
 
           BUILD FROM SOURCE
-          Source and instructions: https://github.com/its-crow/ManCap/tree/v0.4.0
+          Source and instructions: https://github.com/its-crow/ManCap/tree/v0.4.1
           In PowerShell from the repository root:
           py -3.12 -m venv .venv
           .\.venv\Scripts\Activate.ps1
           python -m pip install --upgrade pip pyinstaller
-          pyinstaller --noconfirm --clean --onefile --windowed --name ManCap-v0.4.0 --add-data "payload/mancap.luau;payload" installer/ManCapInstaller.py
-          The executable is written to dist\ManCap-v0.4.0.exe.
-          '@ | Set-Content -Encoding utf8 dist/ManCap-v0.4.0-README.txt
+          pyinstaller --noconfirm --clean --onefile --windowed --name ManCap-v0.4.1 --add-data "payload/mancap.luau;payload" installer/ManCapInstaller.py
+          The executable is written to dist\ManCap-v0.4.1.exe.
+          '@ | Set-Content -Encoding utf8 dist/ManCap-v0.4.1-README.txt
       - name: Upload build files
         uses: actions/upload-artifact@v4
         with:
-          name: ManCap-v0.4.0
+          name: ManCap-v0.4.1
           path: |
-            dist/ManCap-v0.4.0.exe
-            dist/ManCap-v0.4.0-README.txt
+            dist/ManCap-v0.4.1.exe
+            dist/ManCap-v0.4.1-README.txt
           if-no-files-found: error
-      - name: Publish v0.4.0 release
-        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish ManCap v0.4.0')
+      - name: Publish v0.4.1 release
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish ManCap v0.4.1')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.4.0
+          tag_name: v0.4.1
           target_commitish: ${{ github.sha }}
-          name: ManCap v0.4.0
+          name: ManCap v0.4.1
           body: |
-            ManCap v0.4.0 adds the controller Grab / Throw menu, low underhand and high overhand throws, held-NPC actions, and seat choices that check the vehicle layout.
+            ManCap v0.4.1 adds the controller Grab / Throw menu, low underhand and high overhand throws, held-NPC actions, and seat choices that check the vehicle layout.
 
             Download the versioned installer and README as separate files. The source and build instructions are included in the tagged repository.
           files: |
-            dist/ManCap-v0.4.0.exe
-            dist/ManCap-v0.4.0-README.txt
+            dist/ManCap-v0.4.1.exe
+            dist/ManCap-v0.4.1-README.txt
