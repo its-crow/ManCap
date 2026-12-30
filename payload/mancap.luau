@@ -660,18 +660,6 @@ local function throw_npc(high: boolean)
         local ok, x, y = pcall(vise.native.call, "ENTITY::GET_ENTITY_FORWARD_VECTOR", "h->v3", player :: string)
         if ok and type(x) == "number" and type(y) == "number" then fx, fy = x, y end
     end
-    local rag_ok, rag_result = pcall(
-        vise.native.call,
-        "PED::SET_PED_TO_RAGDOLL",
-        "h,i32,i32,i32,b,b,b->b",
-        target :: string,
-        1800,
-        2600,
-        0,
-        false,
-        false,
-        false
-    )
     local horizontal = if high then 13.0 else 6.0
     local vertical = if high then 11.0 else 1.8
     local force_ok, force_result = pcall(
@@ -688,9 +676,8 @@ local function throw_npc(high: boolean)
         true,
         false
     )
-    if not rag_ok then diagnostic("throw_error", "SET_PED_TO_RAGDOLL failed: " .. tostring(rag_result)) end
     if not force_ok then diagnostic("throw_error", "APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS failed: " .. tostring(force_result)) end
-    diagnostic("throw_result", ("ragdoll_call=%s ragdoll_started=%s force_call=%s"):format(tostring(rag_ok), tostring(rag_result), tostring(force_ok)))
+    diagnostic("throw_result", ("unsupported_ragdoll_call=skipped force_call=%s"):format(tostring(force_ok)))
     if restrained_ped == target then
         restrained_ped = nil
         grabbed_active = false
@@ -698,7 +685,7 @@ local function throw_npc(high: boolean)
         cuffed_active = false
     end
     diagnostic("action_result", ("throw high=%s force=%s"):format(tostring(high), tostring(force_ok)))
-    if not rag_ok or not force_ok then
+    if not force_ok then
         toast("Throw failed. Check the latest VISE log for native error details.")
     else
         toast(if high then "Overhand launch!" else "Underhand toss!")
