@@ -1,0 +1,43 @@
+name: Build ManCap LMB 0.9.1 package
+
+on:
+  workflow_dispatch:
+  push:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install packager
+        run: python -m pip install pyinstaller
+      - name: Build one-file installer
+        run: >-
+          pyinstaller --noconfirm --clean --onefile --windowed
+          --name ManCap-Installer
+          --add-data "payload/mancap.luau;payload"
+          installer/ManCapInstaller.py
+      - name: Build package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/package | Out-Null
+          Copy-Item dist/ManCap-Installer.exe dist/package/ManCap-Installer.exe
+          Copy-Item distribution/LMB-0.9.1/README.txt dist/package/README.txt
+          Compress-Archive -Path dist/package/* -DestinationPath dist/ManCap-LMB-0.9.1-AmericasLauncher.zip -Force
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ManCap-LMB-0.9.1-Installer
+          path: dist/ManCap-LMB-0.9.1-AmericasLauncher.zip
+          if-no-files-found: error
+      - name: Publish tagged release assets
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/ManCap-LMB-0.9.1-AmericasLauncher.zip
