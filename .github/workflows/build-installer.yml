@@ -1,4 +1,4 @@
-name: Build ManCap LMB 0.9.1 package
+name: Build ManCap v0.3.1 release
 
 on:
   workflow_dispatch:
@@ -17,27 +17,35 @@ jobs:
           python-version: '3.12'
       - name: Install packager
         run: python -m pip install pyinstaller
-      - name: Build one-file installer
+      - name: Build versioned one-file installer
         run: >-
           pyinstaller --noconfirm --clean --onefile --windowed
-          --name ManCap-Installer
+          --name ManCap-v0.3.1
           --add-data "payload/mancap.luau;payload"
           installer/ManCapInstaller.py
-      - name: Build package
+      - name: Prepare release README
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist/package | Out-Null
-          Copy-Item dist/ManCap-Installer.exe dist/package/ManCap-Installer.exe
-          Copy-Item distribution/LMB-0.9.1/README.txt dist/package/README.txt
-          Compress-Archive -Path dist/package/* -DestinationPath dist/ManCap-LMB-0.9.1-AmericasLauncher.zip -Force
-      - name: Upload package
+          Copy-Item distribution/LMB-0.9.1/README.txt dist/ManCap-v0.3.1-README.txt
+      - name: Upload build files
         uses: actions/upload-artifact@v4
         with:
-          name: ManCap-LMB-0.9.1-Installer
-          path: dist/ManCap-LMB-0.9.1-AmericasLauncher.zip
+          name: ManCap-v0.3.1
+          path: |
+            dist/ManCap-v0.3.1.exe
+            dist/ManCap-v0.3.1-README.txt
           if-no-files-found: error
-      - name: Publish tagged release assets
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Publish first release
+        if: github.event_name == 'push' && github.event.head_commit.message == 'Release ManCap v0.3.1'
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/ManCap-LMB-0.9.1-AmericasLauncher.zip
+          tag_name: v0.3.1
+          target_commitish: ${{ github.sha }}
+          name: ManCap v0.3.1
+          body: |
+            First ManCap release.
+
+            Download `ManCap-v0.3.1.exe` and `ManCap-v0.3.1-README.txt` as separate files. Source and build instructions are in the tagged repository source.
+          files: |
+            dist/ManCap-v0.3.1.exe
+            dist/ManCap-v0.3.1-README.txt
