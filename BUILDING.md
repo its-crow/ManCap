@@ -1,4 +1,4 @@
-# Building ManCap v0.4.0
+# Building ManCap v0.4.1
 
 This repository contains the VISE Luau script source and Python installer source. The installer bundles `payload/mancap.luau` into a standalone Windows executable.
 
@@ -16,13 +16,13 @@ Open PowerShell in the repository root and run:
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip pyinstaller
-pyinstaller --noconfirm --clean --onefile --windowed --name ManCap-v0.4.0 --add-data "payload/mancap.luau;payload" installer/ManCapInstaller.py
+pyinstaller --noconfirm --clean --onefile --windowed --name ManCap-v0.4.1 --add-data "payload/mancap.luau;payload" installer/ManCapInstaller.py
 ```
 
 The executable will be at:
 
 ```text
-dist\ManCap-v0.4.0.exe
+dist\ManCap-v0.4.1.exe
 ```
 
 ## Source files
