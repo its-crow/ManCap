@@ -64,7 +64,7 @@ local function restrain()
         return
     end
 
-    local ok, alive = pcall(vise.native.call, "ENTITY::IS_ENTITY_DEAD", "h,b->b", target, false)
+    local ok, alive = pcall(vise.native.call, "ENTITY::IS_ENTITY_DEAD", "h->b", target)
     if not ok or alive then
         toast("That NPC cannot be restrained.")
         return
@@ -123,7 +123,7 @@ local function release()
         return
     end
 
-    pcall(vise.native.call, "TASK::CLEAR_PED_TASKS", "h->", target :: string)
+    pcall(vise.native.call, "TASK::CLEAR_PED_TASKS", "h,b,b->", target :: string, false, false)
     local ok = pcall(vise.native.call, "PED::SET_ENABLE_HANDCUFFS", "h,b,b->", target :: string, false, false)
     restrained_ped = nil
     follow_active = false
@@ -165,7 +165,7 @@ end)
 
 vise.on_unload(function()
     if restrained_ped ~= nil and is_valid_entity(restrained_ped) then
-        pcall(vise.native.call, "TASK::CLEAR_PED_TASKS", "h->", restrained_ped)
+        pcall(vise.native.call, "TASK::CLEAR_PED_TASKS", "h,b,b->", restrained_ped, false, false)
         pcall(vise.native.call, "PED::SET_ENABLE_HANDCUFFS", "h,b,b->", restrained_ped, false, false)
     end
 end)
