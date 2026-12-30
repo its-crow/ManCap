@@ -9,7 +9,7 @@ local grabbed_active = false
 local pending_action: string? = nil
 local ESCORT_OFFSET_X = 0.65
 local ESCORT_OFFSET_Y = 0.0
-local TARGET_RADIUS = 1.8
+local TARGET_RADIUS = 8.0
 
 local function diagnostic(event: string, detail: string)
     pcall(vise.log, ("ManCap: %s | %s"):format(event, detail))
@@ -154,13 +154,13 @@ local function target_from_nearby(player: string): string?
         return nil
     end
     if not found_or_error then
-        diagnostic("target", "no pedestrian within 1.8m")
+        diagnostic("target", "no pedestrian within 8m")
         return nil
     end
 
     local target = handle_from_buffer(out_handle)
     if is_valid_npc(target) then
-        diagnostic("target", "selected nearest NPC within 1.8m")
+        diagnostic("target", "selected nearest NPC within 8m")
         return target
     end
     diagnostic("target", "nearest pedestrian was not a valid non-player NPC")
@@ -193,7 +193,7 @@ local function restrain()
     end
     local target = select_target(player)
     if target == nil then
-        toast("Face an NPC and get within arm's reach, then press J.")
+        toast("No NPC found. Get within 8 m of a pedestrian, then press J; aiming is optional.")
         return
     end
 
