@@ -367,10 +367,9 @@ local function seat_in_vehicle(seat_mode: string)
         local free_ok, free_or_error = pcall(
             vise.native.call,
             "VEHICLE::IS_VEHICLE_SEAT_FREE",
-            "h,i32,b->b",
+            "h,i32->b",
             vehicle,
-            seat,
-            true
+            seat
         )
         if not free_ok then
             diagnostic("vehicle_error", "IS_VEHICLE_SEAT_FREE failed: " .. tostring(free_or_error))
