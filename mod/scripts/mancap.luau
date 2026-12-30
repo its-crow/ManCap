@@ -89,6 +89,7 @@ local function target_from_interaction(): string?
         return nil
     end
     if not found_or_error then
+        diagnostic("target", "interaction target unavailable; trying next method")
         return nil
     end
     local target = handle_from_buffer(out_handle)
@@ -114,6 +115,7 @@ local function target_from_free_aim(): string?
         return nil
     end
     if not found_or_error then
+        diagnostic("target", "free-aim target unavailable; trying nearby NPCs")
         return nil
     end
     local target = handle_from_buffer(out_handle)
