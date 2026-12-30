@@ -73,7 +73,30 @@ local function player_ped(): string?
     return result
 end
 
-local function target_from_interaction(): string?
+local function target_is_near(player: string, target: string, source: string): boolean
+    local player_ok, px_or_error, py, pz = pcall(vise.native.call, "ENTITY::GET_ENTITY_COORDS", "h,b->v3", player, true)
+    if not player_ok then
+        diagnostic("target_error", source .. " player position failed: " .. tostring(px_or_error))
+        return false
+    end
+    local target_ok, tx_or_error, ty, tz = pcall(vise.native.call, "ENTITY::GET_ENTITY_COORDS", "h,b->v3", target, true)
+    if not target_ok then
+        diagnostic("target_error", source .. " NPC position failed: " .. tostring(tx_or_error))
+        return false
+    end
+    local dx = tx_or_error - px_or_error
+    local dy = ty - py
+    local dz = tz - pz
+    local distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if distance > TARGET_RADIUS then
+        diagnostic("target", source .. " target rejected at " .. string.format("%.1f", distance) .. "m")
+        return false
+    end
+    diagnostic("target", source .. " target accepted at " .. string.format("%.1f", distance) .. "m")
+    return true
+end
+
+local function target_from_interaction(player: string): string?
     local out_handle = buffer.create(16)
     local ok, found_or_error = pcall(
         vise.native.call,
@@ -93,7 +116,7 @@ local function target_from_interaction(): string?
         return nil
     end
     local target = handle_from_buffer(out_handle)
-    if is_valid_npc(target) then
+    if is_valid_npc(target) and target_is_near(player, target :: string, "interaction") then
         diagnostic("target", "selected facing/interaction NPC")
         return target
     end
@@ -101,7 +124,7 @@ local function target_from_interaction(): string?
     return nil
 end
 
-local function target_from_free_aim(): string?
+local function target_from_free_aim(player: string): string?
     local out_handle = buffer.create(16)
     local ok, found_or_error = pcall(
         vise.native.call,
@@ -119,7 +142,7 @@ local function target_from_free_aim(): string?
         return nil
     end
     local target = handle_from_buffer(out_handle)
-    if is_valid_npc(target) then
+    if is_valid_npc(target) and target_is_near(player, target :: string, "free-aim") then
         diagnostic("target", "selected free-aim NPC")
         return target
     end
@@ -161,7 +184,7 @@ local function target_from_nearby(player: string): string?
     end
 
     local target = handle_from_buffer(out_handle)
-    if is_valid_npc(target) then
+    if is_valid_npc(target) and target_is_near(player, target :: string, "nearby") then
         diagnostic("target", "selected nearest NPC within 8m")
         return target
     end
@@ -170,11 +193,11 @@ local function target_from_nearby(player: string): string?
 end
 
 local function select_target(player: string): string?
-    local interaction = target_from_interaction()
+    local interaction = target_from_interaction(player)
     if interaction ~= nil then
         return interaction
     end
-    local aimed = target_from_free_aim()
+    local aimed = target_from_free_aim(player)
     if aimed ~= nil then
         return aimed
     end
